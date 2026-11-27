@@ -158,7 +158,13 @@ async function pedir<T>(url: string, init: RequestInit, timeoutMs: number): Prom
     if (sesion && !cabeceras.has('Authorization')) {
       cabeceras.set('Authorization', `Bearer ${sesion.access_token}`);
     }
-    const response = await fetch(`${API_URL}${url}`, { ...init, headers: cabeceras, signal: controller.signal });
+    const response = await fetch(`${API_URL}${url}`, {
+      ...init,
+      headers: cabeceras,
+      signal: controller.signal,
+      // Los totales de la portada deben reflejar siempre la BD actual.
+      cache: 'no-store',
+    });
     if (!response.ok) {
       const detalle = await leerDetalle(response);
       throw new Error(detalle ?? `El servidor respondió ${response.status}.`);
