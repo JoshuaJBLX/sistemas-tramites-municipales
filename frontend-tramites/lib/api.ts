@@ -322,11 +322,18 @@ export interface TramiteDestacado extends Tramite {
 export interface CatalogoDestacado {
   tramites: TramiteDestacado[];
   criterio: 'mas_solicitados' | 'aleatorio';
+  totalTramites: number;
+  totalConsultas: number;
 }
 
 /** Vitrina de la portada: los trámites más consultados o, sin datos, aleatorios. */
 export async function obtenerTramitesDestacados(limite = 4): Promise<CatalogoDestacado> {
-  const data = await pedir<{ tramites: (TramiteCrudo & { consultas?: number })[]; criterio?: string }>(
+  const data = await pedir<{
+    tramites: (TramiteCrudo & { consultas?: number })[];
+    criterio?: string;
+    total_tramites?: number;
+    total_consultas?: number;
+  }>(
     `/api/tramites/destacados?limite=${limite}`,
     {},
     TIMEOUT_CATALOGO_MS,
@@ -336,6 +343,8 @@ export async function obtenerTramitesDestacados(limite = 4): Promise<CatalogoDes
       ? data.tramites.map((fila) => ({ ...mapearTramite(fila), consultas: fila.consultas ?? 0 }))
       : [],
     criterio: data.criterio === 'mas_solicitados' ? 'mas_solicitados' : 'aleatorio',
+    totalTramites: Number(data.total_tramites ?? 0),
+    totalConsultas: Number(data.total_consultas ?? 0),
   };
 }
 

@@ -16,6 +16,10 @@ export default async function HomePage() {
     (total, t) => total + ('consultas' in t ? (t as { consultas?: number }).consultas ?? 0 : 0),
     0,
   );
+  // Totales reales del catálogo (no de la vitrina de 4). Si falla el endpoint,
+  // se usa el catálogo completo como respaldo.
+  const totalTramites = destacados?.totalTramites ?? tramites.length;
+  const totalConsultas = destacados?.totalConsultas ?? consultasDestacados;
   return (
     <div className="mx-auto max-w-7xl px-3 pb-20 pt-6 sm:px-6">
       <section className="grid items-start gap-6 xl:grid-cols-[1fr_340px]">
@@ -41,8 +45,8 @@ export default async function HomePage() {
                 <Link href="/tramites" className="btn-neu">Ver catálogo</Link>
               </div>
               <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="card-3d px-3 py-3 text-center"><p className="text-lg font-extrabold text-ink">{tramites.length}</p><p className="text-[10px] font-bold uppercase tracking-widest text-mist-500">Trámites en catálogo</p></div>
-                <div className="card-3d px-3 py-3 text-center"><p className="text-lg font-extrabold text-ink">{consultasDestacados > 0 ? consultasDestacados : 'Nuevo'}</p><p className="text-[10px] font-bold uppercase tracking-widest text-mist-500">Consultas a estos trámites</p></div>
+                <div className="card-3d px-3 py-3 text-center"><p className="text-lg font-extrabold text-ink">{totalTramites.toLocaleString('es-PE')}</p><p className="text-[10px] font-bold uppercase tracking-widest text-mist-500">Trámites en catálogo</p></div>
+                <div className="card-3d px-3 py-3 text-center"><p className="text-lg font-extrabold text-ink">{totalConsultas.toLocaleString('es-PE')}</p><p className="text-[10px] font-bold uppercase tracking-widest text-mist-500">Consultas a estos trámites</p></div>
               </div>
             </div>
             <div className="flex items-center justify-center"><RobotAgent /></div>

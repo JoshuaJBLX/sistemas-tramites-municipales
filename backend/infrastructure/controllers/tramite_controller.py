@@ -84,17 +84,22 @@ async def tramites_destacados(
         QUERY_TRAMITES_DESTACADOS, limite
     )
     tramites = []
-    consultas_totales = 0
+    total_consultas = 0
     for fila in filas:
         tramite = dict(fila)
-        consultas_totales = int(tramite.pop('consultas_totales', 0) or 0)
+        total_consultas = int(tramite.pop('consultas_totales', 0) or 0)
         tramites.append({
             **tramite,
             'consultas': int(tramite.pop('consultas', 0) or 0),
         })
+    total_tramites = int(
+        await container.connection.pool.fetchval('SELECT COUNT(*) FROM tramites') or 0
+    )
     return {
         'tramites': tramites,
-        'criterio': 'mas_solicitados' if consultas_totales else 'aleatorio',
+        'criterio': 'mas_solicitados' if total_consultas else 'aleatorio',
+        'total_tramites': total_tramites,
+        'total_consultas': total_consultas,
     }
 
 
