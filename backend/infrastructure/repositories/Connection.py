@@ -15,12 +15,19 @@ class Connection:
 
     @staticmethod
     def _construir_dsn_desde_entorno() -> str:
+        host = os.getenv('POSTGRES_HOST', 'localhost')
+        sslmode = os.getenv('POSTGRES_SSLMODE')
+        if sslmode is None:
+            # Render (y la mayoría de proveedores cloud) exigen TLS; el
+            # Postgres local de docker-compose normalmente no lo habilita.
+            sslmode = 'disable' if host in ('localhost', '127.0.0.1') else 'require'
         return (
             f"postgresql://{os.getenv('POSTGRES_USER', 'tramites')}:"
             f"{os.getenv('POSTGRES_PASSWORD', 'tramites')}@"
-            f"{os.getenv('POSTGRES_HOST', 'localhost')}:"
+            f"{host}:"
             f"{os.getenv('POSTGRES_PORT', '5432')}/"
             f"{os.getenv('POSTGRES_DB', 'tramites_municipales')}"
+            f"?sslmode={sslmode}"
         )
 
     async def conectar(self, min_size: int = 1, max_size: int = 10) -> None:
