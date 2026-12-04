@@ -57,7 +57,9 @@ class OpenRouterAdapter(GeneracionRespuestaPort):
                 {'role': 'user', 'content': prompt},
             ],
             'temperature': 0.2,
-            'max_tokens': 320,
+            # 320 tokens truncaba la plantilla (5 apartados + pasos) a mitad de
+            # frase; 700 permite completarla y el servicio recorta después.
+            'max_tokens': 700,
         }
 
         headers = {

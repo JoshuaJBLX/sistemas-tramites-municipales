@@ -1,6 +1,7 @@
 """Servicio de aplicación: ServicioSLM (Small Language Model)."""
 
 import re
+from difflib import SequenceMatcher
 
 from domain.entities.Documento import Documento
 from domain.ports.GeneracionRespuestaPort import GeneracionRespuestaPort
@@ -38,9 +39,11 @@ APARTADOS_REQUERIDOS: tuple[str, ...] = (
 SIN_DATO = 'No especificado en la base documental'
 
 # Límites de longitud del texto final (evita respuestas de miles de caracteres).
-LIMITE_PASO = 110
-LIMITE_SECCION = 200
-LIMITE_TOTAL = 1100
+LIMITE_PASO = 140
+LIMITE_SECCION = 280
+LIMITE_TOTAL = 2200
+# Consultas informativas (horarios, sedes, estado): prosa breve, sin apartados.
+LIMITE_BREVE = 700
 MAXIMO_PASOS = 4
 
 # Elementos de una lista numerada ("1.", "1)", "1 -") dentro del texto.
@@ -48,6 +51,14 @@ _NUMERADO = re.compile(r'(\d+)\s*[).\-]\s+([^;\n]{10,})')
 
 # Negrita suelta del modelo sin cerrar (p. ej. "** Ninguno especificado").
 _SIN_NEGRITA_SUELTA = re.compile(r'^\*\*\s*')
+
+# Espacios repetidos y espacio sobrante antes de un signo de puntuación.
+_ESPACIOS = re.compile(r'\s+')
+_ANTES_PUNTUACION = re.compile(r'\s+([,.;:!?])')
+# Decimal partido por el modelo ("S/ 517. 50" → "S/ 517.50").
+_DECIMAL_ROTO = re.compile(r'(\d)\.\s+(\d)')
+# Numeración que el modelo repite dentro del cuerpo de un apartado.
+_NUMERACION_INICIAL = re.compile(r'^\d+\s*[).\-]\s+')
 
 # Palabras clave de la base documental que permiten rellenar cada apartado.
 _CLAVES_APARTADO: dict[str, tuple[str, ...]] = {
@@ -83,7 +94,7 @@ class ServicioSLM:
         # no se fuerza la estructura REQUISITOS/COSTO/… porque solo ensuciaría
         # la respuesta con datos de otros documentos.
         if not estructura:
-            return self._acortar(self._sin_apartados(salida), LIMITE_TOTAL)
+            return self._acortar(self._sin_apartados(salida), LIMITE_BREVE)
         # El SLM pequeño puede ignorar la plantilla: si faltan apartados, se
         # componen desde la base documental para garantizar la estructura (HU-09).
         return self.condensar(self.garantizar_estructura(salida, contexto))
@@ -109,50 +120,61 @@ class ServicioSLM:
 
         1) Asegura un bloque inicial de pasos numerados (máximo 4); si el
         modelo no lo escribió, lo extrae de la sección PASOS.
-        2) Recorta cada apartado a `LIMITE_SECCION` caracteres y el total a
-        `LIMITE_TOTAL`, cortando en límite de oración y marcando "…" cuando
-        falta información (HU-09 se conserva: los cinco apartados siguen
-        presentes).
+        2) Presenta los cinco apartados en orden canónico (REQUISITOS, PASOS,
+        COSTO, PLAZO, OBSERVACIONES), recorta cada uno a `LIMITE_SECCION`
+        caracteres y el total a `LIMITE_TOTAL`, cortando en límite de oración
+        y marcando "…" cuando falta información (HU-09 se conserva: los cinco
+        apartados siguen presentes).
         """
         if not texto or not texto.strip():
             return texto
 
         preambulo, secciones = self._separar_secciones(texto)
 
-        # Los pasos que escribió el modelo también se recortan; si no abrió
-        # con pasos numerados, se construyen desde la sección PASOS.
-        preambulo = [
-            (
-                f'{coincidencia.group(1)}. '
-                f'{self._acortar(coincidencia.group(2).strip(), LIMITE_PASO)}'
-            )
-            if (coincidencia := _NUMERADO.search(linea))
-            else linea
+        # Pasos del preámbulo, renumerados: el modelo suele saltarse números.
+        # Si no abrió con pasos, se construyen desde la sección PASOS.
+        pasos = [
+            self._limpiar(coincidencia.group(2))
             for linea in preambulo
+            if (coincidencia := _NUMERADO.search(linea))
         ]
-        if not any(_NUMERADO.search(linea) for linea in preambulo):
+        if not pasos:
             cuerpo_pasos = next(
                 (cuerpo for nombre, cuerpo in secciones if nombre == 'PASOS'), ''
             )
-            pasos = _NUMERADO.findall(cuerpo_pasos)[:MAXIMO_PASOS]
-            if pasos:
-                preambulo = [
-                    f'{numero}. {self._acortar(frase.strip(), LIMITE_PASO)}'
-                    for numero, frase in pasos
-                ]
+            pasos = [frase for _, frase in _NUMERADO.findall(cuerpo_pasos)]
+        pasos = [
+            self._cerrar(self._acortar(paso, LIMITE_PASO))
+            for paso in pasos[:MAXIMO_PASOS]
+            if self._limpiar(paso)
+        ]
 
         lineas: list[str] = []
-        if preambulo:
-            lineas.extend(preambulo)
+        if pasos:
+            lineas.extend(
+                f'{indice}. {paso}' for indice, paso in enumerate(pasos, 1)
+            )
             lineas.append('')
 
-        for nombre, cuerpo in secciones:
-            compacto = self._acortar(cuerpo, LIMITE_SECCION)
-            lineas.append(f'{nombre}: {compacto}')
+        cuerpos = {
+            nombre: self._limpiar(cuerpo) for nombre, cuerpo in secciones
+        }
+        for nombre in APARTADOS_REQUERIDOS:
+            cuerpo = cuerpos.get(nombre, '')
+            if nombre == 'OBSERVACIONES':
+                # El modelo tiende a repetir ahí el primer paso o el resumen.
+                cuerpo = self._sin_duplicado(
+                    cuerpo,
+                    pasos + [c for otro, c in cuerpos.items() if otro != nombre],
+                )
+            lineas.append(
+                f'{nombre}: '
+                f'{self._cerrar(self._acortar(cuerpo, LIMITE_SECCION)) or SIN_DATO}'
+            )
 
         salida = '\n'.join(lineas).strip()
         if len(salida) > LIMITE_TOTAL:
-            salida = self._acortar(salida, LIMITE_TOTAL)
+            salida = self._cerrar(self._acortar(salida, LIMITE_TOTAL))
         return salida
 
     @staticmethod
@@ -203,20 +225,58 @@ class ServicioSLM:
         return '\n'.join(lineas)
 
     @staticmethod
+    def _limpiar(texto: str) -> str:
+        """Normaliza el texto del modelo: sin negritas ni espacios sobrantes."""
+        limpio = (texto or '').replace('**', '')
+        limpio = _ESPACIOS.sub(' ', limpio).strip()
+        limpio = _ANTES_PUNTUACION.sub(r'\1', limpio)
+        limpio = _DECIMAL_ROTO.sub(r'\1.\2', limpio)
+        limpio = _NUMERACION_INICIAL.sub('', limpio)
+        return limpio.strip()
+
+    @staticmethod
+    def _cerrar(texto: str) -> str:
+        """Evita que un apartado quede terminando en coma o dos puntos."""
+        texto = (texto or '').rstrip()
+        if texto and texto[-1] in ',;:':
+            return f'{texto[:-1].rstrip()}…'
+        return texto
+
+    def _sin_duplicado(self, cuerpo: str, otros: list[str]) -> str:
+        """Devuelve `SIN_DATO` si el cuerpo repite otro apartado o un paso."""
+        normal = self._limpiar(cuerpo).lower()
+        if not normal:
+            return cuerpo
+        for otro in otros:
+            normal_otro = self._limpiar(otro).lower()
+            if not normal_otro:
+                continue
+            if normal in normal_otro or normal_otro in normal:
+                return SIN_DATO
+            # Casi iguales (el modelo cambia solo la numeración o una palabra).
+            similitud = SequenceMatcher(
+                None, normal[:200], normal_otro[:200]
+            ).ratio()
+            if similitud >= 0.75:
+                return SIN_DATO
+        return cuerpo
+
+    @staticmethod
     def _acortar(texto: str, limite: int) -> str:
-        """Recorta `texto` a `limite` caracteres cortando en límite de oración."""
+        """Recorta `texto` a `limite` sin partir frases ni dejar comas sueltas."""
         texto = (texto or '').strip()
         if len(texto) <= limite:
             return texto
         corte = texto[:limite]
-        finales = max(corte.rfind('. '), corte.rfind('; '), corte.rfind(', '))
-        if finales > limite // 2:
-            corte = corte[:finales + 1]
-        else:
-            corte = corte.rstrip()
-            if corte and corte[-1] not in '.…':
-                corte += '…'
-        return corte.strip()
+        # Preferir el final de una oración; si no hay, cortar en la última
+        # palabra completa y marcar con "…" para no simular un texto completo.
+        fin_oracion = corte.rfind('. ')
+        if fin_oracion > limite // 3:
+            return corte[: fin_oracion + 1].strip()
+        corte = corte.rsplit(' ', 1)[0].rstrip(' ,;:-')
+        if not corte:
+            corte = texto[:limite].rstrip()
+        return f'{corte}…'
 
     def garantizar_estructura(self, texto: str, contexto: list[Documento]) -> str:
         """Completa los apartados que el modelo no redactó, usando el contexto.

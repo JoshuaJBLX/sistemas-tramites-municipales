@@ -74,6 +74,16 @@ BLOQUEO_AFIRMACIONES = (
 # aclaración.
 UMBRAL_CONSULTA_GENERAL = 0.45
 
+# Intenciones que no describen un procedimiento: horarios, sedes y estado del
+# expediente se responden en prosa breve, sin la plantilla
+# REQUISITOS/PASOS/COSTO/PLAZO (que solo aplica a datos del trámite).
+INTENCIONES_SIN_ESTRUCTURA = frozenset(
+    {
+        IntencionConsulta.CONSULTAR_UBICACION,
+        IntencionConsulta.CONSULTAR_ESTADO,
+    }
+)
+
 
 # Cabecera de la respuesta basada en el catálogo de trámites (fallback para los
 # trámites sin documentos indexados: el RAG no tiene fragmentos, pero el
@@ -132,7 +142,14 @@ class ServicioOrientacion:
         consulta_general = (
             clasificacion is not None and clasificacion.requiere_aclaracion
         )
-        if consulta_general:
+        # Horarios, sedes y estado no son una ficha de trámite: se responden en
+        # prosa breve y solo con documentos claramente afines (evita anexar
+        # requisitos/costos de un trámite que no viene al caso).
+        informativa = (
+            clasificacion is not None
+            and clasificacion.intencion in INTENCIONES_SIN_ESTRUCTURA
+        )
+        if consulta_general or informativa:
             documentos = [
                 documento
                 for documento in documentos
@@ -149,8 +166,9 @@ class ServicioOrientacion:
                 return respuesta
             return self._respuesta_de_aclaracion(consulta_id, clasificacion)
 
+        estructura = not consulta_general and not informativa
         texto, fuentes = await self._servicio_rag.responder(
-            pregunta, documentos, estructura=not consulta_general
+            pregunta, documentos, estructura=estructura
         )
         puntuacion = self._evaluador_groundedness.calcular_puntuacion(texto, documentos)
         confianza = self._evaluador_groundedness.evaluar(texto, documentos)
@@ -163,11 +181,14 @@ class ServicioOrientacion:
             # Si el trámite existe en el catálogo se responde con sus datos
             # estructurados (verificados en la BD) en lugar de bloquear o
             # pedir aclaración: cubre los trámites sin documentos indexados.
-            respuesta = await self._respuesta_desde_catalogo(
-                consulta_id, pregunta, clasificacion, exigir_datos=True
-            )
-            if respuesta is not None:
-                return respuesta
+            # En consultas informativas el catálogo no aplica (el trámite
+            # recuperado puede no tener relación con la pregunta).
+            if estructura:
+                respuesta = await self._respuesta_desde_catalogo(
+                    consulta_id, pregunta, clasificacion, exigir_datos=True
+                )
+                if respuesta is not None:
+                    return respuesta
             # En una consulta general sin respaldo se prefiere pedir aclaración
             # antes que entregar un bloqueo críptico.
             if consulta_general:
@@ -175,7 +196,7 @@ class ServicioOrientacion:
             texto = BLOQUEO_AFIRMACIONES
 
         tramite_probable = None
-        if self._identificar_tramite is not None and documentos:
+        if self._identificar_tramite is not None and documentos and estructura:
             tramite_probable = await self._identificar_tramite.ejecutar(documentos)
 
         respuesta = Respuesta(
