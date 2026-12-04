@@ -59,6 +59,13 @@ _ANTES_PUNTUACION = re.compile(r'\s+([,.;:!?])')
 _DECIMAL_ROTO = re.compile(r'(\d)\.\s+(\d)')
 # Numeración que el modelo repite dentro del cuerpo de un apartado.
 _NUMERACION_INICIAL = re.compile(r'^\d+\s*[).\-]\s+')
+# Pasos que en realidad dicen que no hay información (no son pasos).
+_SIN_DATO_PASO = re.compile(
+    r'no se (especifica|especifican|menciona|mencionan|detalla|detallan)'
+    r'|no especificado'
+    r'|no hay (m[áa]s )?(datos|informaci[óo]n)',
+    re.IGNORECASE,
+)
 
 # Palabras clave de la base documental que permiten rellenar cada apartado.
 _CLAVES_APARTADO: dict[str, tuple[str, ...]] = {
@@ -143,10 +150,16 @@ class ServicioSLM:
                 (cuerpo for nombre, cuerpo in secciones if nombre == 'PASOS'), ''
             )
             pasos = [frase for _, frase in _NUMERADO.findall(cuerpo_pasos)]
+
+        # Los pasos que solo dicen "no se especifica…" no aportan nada.
+        pasos = [
+            paso
+            for paso in pasos
+            if paso and not _SIN_DATO_PASO.search(paso)
+        ]
         pasos = [
             self._cerrar(self._acortar(paso, LIMITE_PASO))
             for paso in pasos[:MAXIMO_PASOS]
-            if self._limpiar(paso)
         ]
 
         lineas: list[str] = []

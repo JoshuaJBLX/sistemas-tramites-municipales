@@ -1,5 +1,7 @@
 """Servicio de aplicación: ServicioOrientacion."""
 
+import re
+from unicodedata import normalize
 from uuid import UUID, uuid4
 
 from application.services.EvaluadorGroundedness import (
@@ -84,6 +86,13 @@ INTENCIONES_SIN_ESTRUCTURA = frozenset(
     }
 )
 
+# Palabras vacías para comparar la consulta informativa con los documentos.
+_STOPWORDS_CONSULTA = frozenset(
+    'al algo algun alguna como con cual cuales cuando de del donde el ella en '
+    'es esa ese eso esta este esto hay la las lo los mas me mi muy no nos o '
+    'para pero por que quien se si sin sobre su sus te tu un una uno y ya'.split()
+)
+
 
 # Cabecera de la respuesta basada en el catálogo de trámites (fallback para los
 # trámites sin documentos indexados: el RAG no tiene fragmentos, pero el
@@ -149,12 +158,18 @@ class ServicioOrientacion:
             clasificacion is not None
             and clasificacion.intencion in INTENCIONES_SIN_ESTRUCTURA
         )
-        if consulta_general or informativa:
+        if consulta_general:
             documentos = [
                 documento
                 for documento in documentos
                 if documento.puntuacion_similitud >= UMBRAL_CONSULTA_GENERAL
             ]
+        if informativa:
+            # La similitud vectorial confunde documentos de trámites con la
+            # consulta de horario/sede; se prioriza el documento que comparte
+            # las palabras de la pregunta para que la respuesta y la fuente
+            # citada sean las correctas (sin descartar el resto del contexto).
+            documentos = self._priorizar_por_texto(pregunta, documentos)
         if consulta_general and not documentos:
             # Si el catálogo sí tiene el trámite (aunque no tenga documentos
             # indexados) se responde con sus datos estructurados en lugar de
@@ -288,6 +303,49 @@ class ServicioOrientacion:
     def _tiene_datos_utiles(tramite: TramiteProbable) -> bool:
         """Indica si la ficha del catálogo aporta requisitos, arancel o plazo."""
         return bool(tramite.requisitos) or tramite.costo > 0 or tramite.duracion_estimada_dias > 0
+
+    @staticmethod
+    def _terminos(texto: str) -> set[str]:
+        """Palabras significativas de un texto, sin tildes ni palabras vacías."""
+        plano = (
+            normalize('NFKD', texto or '')
+            .encode('ascii', 'ignore')
+            .decode('ascii')
+            .lower()
+        )
+        return {
+            termino
+            for termino in re.findall(r'[a-z0-9]+', plano)
+            if len(termino) > 2 and termino not in _STOPWORDS_CONSULTA
+        }
+
+    def _priorizar_por_texto(
+        self, pregunta: str, documentos: list[Documento]
+    ) -> list[Documento]:
+        """Ordena los documentos por coincidencia léxica con la pregunta.
+
+        La similitud vectorial por sí sola puede colocar primero un trámite
+        ajeno a una consulta de horario o sede; compartir las palabras de la
+        pregunta desempata y deja como fuente principal el documento correcto.
+        """
+        terminos = self._terminos(pregunta)
+        if not terminos:
+            return documentos
+
+        def aciertos(documento: Documento) -> int:
+            texto = self._terminos(
+                f'{documento.titulo} {documento.fragmento_destacado or ""} '
+                f'{documento.contenido[:400]}'
+            )
+            return len(terminos & texto)
+
+        return sorted(
+            documentos,
+            key=lambda documento: (
+                -aciertos(documento),
+                -documento.puntuacion_similitud,
+            ),
+        )
 
     @staticmethod
     def _ficha_catalogo(tramite: TramiteProbable) -> str:
