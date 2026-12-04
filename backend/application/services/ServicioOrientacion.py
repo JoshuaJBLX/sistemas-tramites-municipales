@@ -182,6 +182,16 @@ class ServicioOrientacion:
             return self._respuesta_de_aclaracion(consulta_id, clasificacion)
 
         estructura = not consulta_general and not informativa
+        # Si la consulta identifica un trámite del catálogo y pregunta por
+        # requisitos, costo o plazo, usar primero esa ficha para dar una
+        # respuesta breve y evitar mezclarla con documentos de trámites similares.
+        if estructura and self._catalogo is not None:
+            respuesta = await self._respuesta_desde_catalogo(
+                consulta_id, pregunta, clasificacion, exigir_datos=True
+            )
+            if respuesta is not None:
+                return respuesta
+
         texto, fuentes = await self._servicio_rag.responder(
             pregunta, documentos, estructura=estructura
         )
