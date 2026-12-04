@@ -374,9 +374,9 @@ class ServicioOrientacion:
         if tramite.costo > 0:
             partes.append(f'Arancel S/ {tramite.costo:.2f} según el catálogo')
         if tramite.duracion_estimada_dias > 0:
-            partes.append(
-                f'Plazo estimado de {tramite.duracion_estimada_dias} días hábiles'
-            )
+            dias = tramite.duracion_estimada_dias
+            unidad = 'día hábil' if dias == 1 else 'días hábiles'
+            partes.append(f'Plazo estimado de {dias} {unidad}')
         if tramite.area_responsable:
             partes.append(f'Área responsable: {tramite.area_responsable}')
         if not ServicioOrientacion._tiene_datos_utiles(tramite):

@@ -55,9 +55,9 @@ class Respuesta:
                 f'arancel S/ {self.tramite_probable.costo:.2f} según el catálogo'
             )
         if self.tramite_probable.duracion_estimada_dias > 0:
-            detalles.append(
-                f'plazo estimado de {self.tramite_probable.duracion_estimada_dias} días hábiles'
-            )
+            dias = self.tramite_probable.duracion_estimada_dias
+            unidad = 'día hábil' if dias == 1 else 'días hábiles'
+            detalles.append(f'plazo estimado de {dias} {unidad}')
         if detalles:
             partes.append('Datos del catálogo: ' + '; '.join(detalles) + '.')
 
