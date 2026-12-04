@@ -148,8 +148,11 @@ class ServicioOrientacion:
         # en ese caso se entrega la misma ficha resumida que para una pregunta.
         tokens_pregunta = self._terminos(pregunta)
         tokens_intencion = self._terminos(
-            'requisitos costo cuanto precio arancel plazo dias demora pasos tramite '
-            'tramitar presentar necesito obtener donde area oficina estado expediente'
+            'requisitos requisito necesito necesitas necesito necesitamos necesitar '
+            'costo cuesta cuanto precio arancel pago pagar tarifa plazo dias demora '
+            'tiempo pasos paso como solicito tramita tramite procedimiento obtengo '
+            'presentar llevar documentos papeles carnet area oficina donde ubicacion '
+            'direccion horario estado avance seguimiento expediente'
         )
         es_solo_nombre = not (tokens_pregunta & tokens_intencion)
         if self._catalogo is not None and es_solo_nombre:
