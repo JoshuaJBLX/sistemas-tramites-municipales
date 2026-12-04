@@ -366,17 +366,18 @@ class ServicioOrientacion:
             CATALOGO_TRAMITE.format(nombre=tramite.nombre),
             'Datos del catálogo.',
         ]
-        if tramite.requisitos:
+        requisitos = tramite.resumen_requisitos(limite=3)
+        if requisitos:
             partes.append(
-                'Requisitos registrados: '
-                + '; '.join(tramite.requisitos)
+                'Requisitos principales: '
+                + '; '.join(requisitos)
             )
         if tramite.costo > 0:
-            partes.append(f'Arancel S/ {tramite.costo:.2f} según el catálogo')
+            partes.append(f'Arancel: S/ {tramite.costo:.2f}')
         if tramite.duracion_estimada_dias > 0:
             dias = tramite.duracion_estimada_dias
             unidad = 'día hábil' if dias == 1 else 'días hábiles'
-            partes.append(f'Plazo estimado de {dias} {unidad}')
+            partes.append(f'Plazo estimado: {dias} {unidad}')
         if tramite.area_responsable:
             partes.append(f'Área responsable: {tramite.area_responsable}')
         if not ServicioOrientacion._tiene_datos_utiles(tramite):

@@ -17,16 +17,22 @@ export default function TramiteProbableCard({ tramite }: { tramite: TramiteProba
 
       {tramite.requisitos.length > 0 && (
         <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-primary-700">
-          {tramite.requisitos.map((requisito, indice) => (
+          {tramite.requisitos.slice(0, 3).map((requisito, indice) => (
             <li key={indice}>{requisito}</li>
           ))}
         </ul>
       )}
 
+      {tramite.requisitos.length > 3 && (
+        <p className="mt-1 text-[11px] text-primary-600">
+          y {tramite.requisitos.length - 3} requisitos más en la ficha oficial
+        </p>
+      )}
+
       <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold text-primary-700">
         {tramite.costo > 0 && <span className="badge-blue">Arancel S/ {tramite.costo.toFixed(2)}</span>}
         {tramite.duracion_estimada_dias > 0 && (
-          <span className="badge-blue">{tramite.duracion_estimada_dias} días hábiles</span>
+          <span className="badge-blue">Plazo: {tramite.duracion_estimada_dias} días hábiles</span>
         )}
       </div>
 

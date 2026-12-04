@@ -39,15 +39,12 @@ class Respuesta:
 
         partes = [self.texto.rstrip()]
 
-        requisitos = self.tramite_probable.resumen_requisitos(limite=5)
+        requisitos = self.tramite_probable.resumen_requisitos(limite=3)
         if requisitos:
             lista = '\n'.join(f'  {indice}. {valor}' for indice, valor in enumerate(requisitos, 1))
             restantes = len(self.tramite_probable.requisitos) - len(requisitos)
-            extra = f'\n  … y {restantes} más en la ficha oficial.' if restantes > 0 else ''
-            partes.append(
-                'Requisitos registrados en el catálogo oficial de la municipalidad:\n'
-                f'{lista}{extra}'
-            )
+            extra = f' (y {restantes} más en la ficha oficial)' if restantes > 0 else ''
+            partes.append(f'Requisitos principales:{extra}\n{lista}')
 
         detalles = []
         if self.tramite_probable.costo > 0:
@@ -59,9 +56,6 @@ class Respuesta:
             unidad = 'día hábil' if dias == 1 else 'días hábiles'
             detalles.append(f'plazo estimado de {dias} {unidad}')
         if detalles:
-            partes.append('Datos del catálogo: ' + '; '.join(detalles) + '.')
-
-        if self.tramite_probable.fuente_url:
-            partes.append(f'Ficha del trámite: {self.tramite_probable.fuente_url}')
+            partes.append('Resumen: ' + '; '.join(detalles) + '.')
 
         return '\n\n'.join(partes)
