@@ -247,7 +247,7 @@ class ServicioOrientacion:
         # identificada no aporta datos, se busca por nombre en el catálogo: sus
         # requisitos, arancel y plazo están verificados en la BD y completan lo
         # que el RAG no menciona (HU-07).
-        if estructura and self._catalogo is not None:
+        if estructura and not informativa and self._catalogo is not None:
             if tramite_probable is None or not self._tiene_datos_utiles(
                 tramite_probable
             ):
