@@ -52,7 +52,10 @@ UMBRAL_RELACION = 0.30
 QUERY_TRAMITES_CATALOGO = """
     SELECT t.id, t.nombre, t.descripcion, t.requisitos, t.costo,
            t.duracion_estimada_dias, t.area_responsable,
-           MIN(d.url_origen) AS url_origen
+           COALESCE(
+               MIN(d.url_origen) FILTER (WHERE cardinality(t.requisitos) > 0),
+               MIN(d.url_origen)
+           ) AS url_origen
     FROM tramites t
     LEFT JOIN documentos d ON d.tramite_id = t.id AND d.eliminado_en IS NULL
     GROUP BY t.id, t.nombre, t.descripcion, t.requisitos, t.costo,
@@ -191,30 +194,28 @@ class TramiteCatalogoAdapter(TramiteCatalogoPort):
         exactos = []
         for fila in filas:
             frase_nombre = _frase_normalizada(fila['nombre'])
-            if frase_nombre and re.search(
+            if not frase_nombre or not re.search(
                 rf'(?<![a-z0-9]){re.escape(frase_nombre)}(?![a-z0-9])',
                 frase_consulta,
             ):
-                exactos.append(fila)
+                continue
+            # El TUPA puede tener fichas generales y específicas con el mismo
+            # nombre base. Para una frase exacta preferimos una ficha con datos
+            # (requisitos, costo o plazo); consultas que nombran una variante
+            # completa conservan prioridad por la frase más larga.
+            fila['_longitud_nombre'] = len(frase_nombre)
+            fila['_completitud_catalogo'] = (
+                (1 if fila['requisitos'] else 0)
+                + (1 if float(fila['costo'] or 0.0) > 0 else 0)
+                + (1 if int(fila['duracion_estimada_dias'] or 0) > 0 else 0)
+                + (1 if fila['area_responsable'] else 0)
+            )
+            exactos.append(fila)
         if exactos:
-            def completitud_fila(fila) -> int:
-                return _completitud(
-                    TramiteProbable(
-                        id=fila['id'],
-                        nombre=fila['nombre'],
-                        requisitos=list(fila['requisitos'] or []),
-                        costo=float(fila['costo'] or 0.0),
-                        duracion_estimada_dias=int(
-                            fila['duracion_estimada_dias'] or 0
-                        ),
-                        area_responsable=fila['area_responsable'],
-                    )
-                )
-
             exactos.sort(
                 key=lambda fila: (
-                    -len(_frase_normalizada(fila['nombre'])),
-                    -completitud_fila(fila),
+                    -fila['_completitud_catalogo'],
+                    -fila['_longitud_nombre'],
                     fila['nombre'],
                 )
             )
