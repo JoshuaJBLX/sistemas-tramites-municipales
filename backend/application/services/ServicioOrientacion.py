@@ -214,13 +214,17 @@ class ServicioOrientacion:
         if self._identificar_tramite is not None and documentos and estructura:
             tramite_probable = await self._identificar_tramite.ejecutar(documentos)
 
-        # Si los documentos no permiten identificar el trámite, se busca por
-        # nombre en el catálogo: sus requisitos, arancel y plazo están
-        # verificados en la BD y completan lo que el RAG no menciona (HU-07).
-        if tramite_probable is None and estructura and self._catalogo is not None:
-            candidato = await self._catalogo.buscar_por_texto(pregunta)
-            if candidato is not None and self._tiene_datos_utiles(candidato):
-                tramite_probable = candidato
+        # Si los documentos no permiten identificar el trámite, o la ficha
+        # identificada no aporta datos, se busca por nombre en el catálogo: sus
+        # requisitos, arancel y plazo están verificados en la BD y completan lo
+        # que el RAG no menciona (HU-07).
+        if estructura and self._catalogo is not None:
+            if tramite_probable is None or not self._tiene_datos_utiles(
+                tramite_probable
+            ):
+                candidato = await self._catalogo.buscar_por_texto(pregunta)
+                if candidato is not None and self._tiene_datos_utiles(candidato):
+                    tramite_probable = candidato
 
         respuesta = Respuesta(
             id=uuid4(),
