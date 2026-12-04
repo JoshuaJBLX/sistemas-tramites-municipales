@@ -7,6 +7,13 @@ import type { TramiteProbable } from '../lib/api';
  * Requisitos, arancel y plazo provienen del catálogo, no del redactado del modelo.
  */
 export default function TramiteProbableCard({ tramite }: { tramite: TramiteProbable }) {
+  const datosResumen = [
+    tramite.costo > 0 ? `arancel S/ ${tramite.costo.toFixed(2)}` : null,
+    tramite.duracion_estimada_dias > 0
+      ? `plazo estimado de ${tramite.duracion_estimada_dias} días hábiles`
+      : null,
+  ].filter(Boolean);
+
   return (
     <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-emerald-800">
@@ -14,6 +21,16 @@ export default function TramiteProbableCard({ tramite }: { tramite: TramiteProba
         Trámite identificado
       </p>
       <p className="text-sm font-bold text-primary-800">{tramite.nombre}</p>
+
+      <div className="mt-2 rounded-xl border border-emerald-100 bg-white/80 px-3 py-2">
+        <p className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-deep">Resumen</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-primary-700">
+          {tramite.requisitos.length > 0
+            ? `${tramite.requisitos.length} requisitos registrados`
+            : 'Consulta la ficha oficial para revisar los requisitos'}
+          {datosResumen.length > 0 ? ` · ${datosResumen.join(' · ')}` : ''}.
+        </p>
+      </div>
 
       {tramite.requisitos.length > 0 && (
         <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-primary-700">
