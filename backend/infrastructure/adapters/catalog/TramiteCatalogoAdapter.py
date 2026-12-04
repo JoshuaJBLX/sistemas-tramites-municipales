@@ -94,6 +94,17 @@ def _tokens(texto: str) -> set[str]:
     }
 
 
+def _frase_normalizada(texto: str) -> str:
+    """Normaliza una frase conservando el orden y las palabras vacías."""
+    plano = (
+        normalize('NFKD', texto or '')
+        .encode('ascii', 'ignore')
+        .decode('ascii')
+        .lower()
+    )
+    return ' '.join(re.findall(r'[a-z0-9]+', plano))
+
+
 def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
@@ -171,6 +182,53 @@ class TramiteCatalogoAdapter(TramiteCatalogoPort):
             return None
 
         filas = await self._repository.obtener_muchos(QUERY_TRAMITES_CATALOGO)
+
+        # Si el ciudadano escribe el nombre del trámite (solo o dentro de una
+        # pregunta), resolver primero por frase completa. Esto evita que
+        # "Certificado de Zonificación y Vías" empate con otros certificados
+        # y que "Licencia de Funcionamiento" se confunda con variantes.
+        frase_consulta = _frase_normalizada(texto)
+        exactos = []
+        for fila in filas:
+            frase_nombre = _frase_normalizada(fila['nombre'])
+            if frase_nombre and re.search(
+                rf'(?<![a-z0-9]){re.escape(frase_nombre)}(?![a-z0-9])',
+                frase_consulta,
+            ):
+                exactos.append(fila)
+        if exactos:
+            def completitud_fila(fila) -> int:
+                return _completitud(
+                    TramiteProbable(
+                        id=fila['id'],
+                        nombre=fila['nombre'],
+                        requisitos=list(fila['requisitos'] or []),
+                        costo=float(fila['costo'] or 0.0),
+                        duracion_estimada_dias=int(
+                            fila['duracion_estimada_dias'] or 0
+                        ),
+                        area_responsable=fila['area_responsable'],
+                    )
+                )
+
+            exactos.sort(
+                key=lambda fila: (
+                    -len(_frase_normalizada(fila['nombre'])),
+                    -completitud_fila(fila),
+                    fila['nombre'],
+                )
+            )
+            fila = exactos[0]
+            return TramiteProbable(
+                id=fila['id'],
+                nombre=fila['nombre'],
+                requisitos=list(fila['requisitos'] or []),
+                costo=float(fila['costo'] or 0.0),
+                duracion_estimada_dias=int(fila['duracion_estimada_dias'] or 0),
+                fuente_url=fila['url_origen'],
+                area_responsable=fila['area_responsable'],
+                puntaje_relevancia=1.0,
+            )
 
         puntuados: list[tuple[TramiteProbable, float]] = []
         for fila in filas:
