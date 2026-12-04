@@ -25,6 +25,7 @@ from application.use_cases.ConsultarTramite import ConsultarTramite
 from application.use_cases.GenerarOrientacion import GenerarOrientacion
 from application.use_cases.GestionarDocumentos import GestionarDocumentos
 from application.use_cases.IdentificarTramiteProbable import IdentificarTramiteProbable
+from application.use_cases.IndexarDocumentos import IndexarDocumentos
 from application.use_cases.ProcesarDocumento import ProcesarDocumento
 from application.use_cases.RecomendarTramites import RecomendarTramites
 from application.use_cases.RegistrarConsulta import RegistrarConsulta
@@ -288,6 +289,7 @@ class Container:
     generar_orientacion: GenerarOrientacion
     gestionar_documentos: GestionarDocumentos
     procesar_documento: ProcesarDocumento
+    indexar_documentos: IndexarDocumentos
     cargar_documento: CargarDocumento
     auditar_consulta: AuditarConsulta
 
@@ -355,6 +357,9 @@ def crear_container(dsn: str | None = None) -> Container:
     procesar_documento = ProcesarDocumento(
         documento_repository, fragmento_repository, servicio_chunking, busqueda_semantica
     )
+    indexar_documentos = IndexarDocumentos(
+        documento_repository, procesar_documento, busqueda_semantica
+    )
     cargar_documento = CargarDocumento(
         almacenamiento, extraccion_texto, gestionar_documentos, procesar_documento
     )
@@ -381,6 +386,7 @@ def crear_container(dsn: str | None = None) -> Container:
         generar_orientacion=GenerarOrientacion(servicio_orientacion),
         gestionar_documentos=gestionar_documentos,
         procesar_documento=procesar_documento,
+        indexar_documentos=indexar_documentos,
         cargar_documento=cargar_documento,
         auditar_consulta=AuditarConsulta(servicio_auditoria),
     )

@@ -100,6 +100,20 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b)
 
 
+def _completitud(tramite) -> int:
+    """Cantidad de datos estructurados útiles de una ficha del catálogo.
+
+    Desempata candidatos con el mismo puntaje léxico: una ficha con requisitos,
+    arancel y plazo es más útil que una ficha genérica vacía.
+    """
+    return (
+        (1 if tramite.requisitos else 0)
+        + (1 if tramite.costo > 0 else 0)
+        + (1 if tramite.duracion_estimada_dias > 0 else 0)
+        + (1 if tramite.area_responsable else 0)
+    )
+
+
 def _coseno(a, b) -> float:
     va = np.asarray(a, dtype=np.float32)
     vb = np.asarray(b, dtype=np.float32)
@@ -191,7 +205,13 @@ class TramiteCatalogoAdapter(TramiteCatalogoPort):
         if not puntuados:
             return None
 
-        puntuados.sort(key=lambda par: -par[1])
+        puntuados.sort(
+            key=lambda par: (
+                -par[1],
+                -_completitud(par[0]),
+                par[0].nombre,
+            )
+        )
         mejor, puntaje = puntuados[0]
         if len(puntuados) > 1:
             segundo = puntuados[1][1]

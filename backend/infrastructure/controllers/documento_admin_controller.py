@@ -139,6 +139,21 @@ async def upload(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+@router.post('/reindexar')
+async def reindexar(
+    limite: int = Query(default=500, ge=1, le=1000),
+    container: Container = Depends(obtener_container),
+):
+    """Repara la base documental: indexa y fragmenta lo que falte.
+
+    Útil tras restaurar un respaldo o recrear la base de datos, cuando los
+    documentos existen pero sin embeddings/fragmentos (el RAG no responde).
+    Es idempotente: no vuelve a procesar documentos ya completos.
+    """
+    resultado = await container.indexar_documentos.ejecutar(limite=limite)
+    return resultado.como_dict()
+
+
 @router.post('/{documento_id}/procesar', response_model=DocumentoAdminResponse)
 async def procesar(
     documento_id: UUID,

@@ -6,9 +6,9 @@ mediante las variables de entorno:
 - OPENAI_API_KEY: clave del proveedor.
 - OPENAI_BASE_URL: URL base alternativa (p. ej. https://openrouter.ai/api/v1).
 - OPENAI_EMBEDDING_MODEL: modelo a usar (por defecto text-embedding-3-small).
-- OPENAI_EMBEDDING_DIMENSIONS: dimensiones del vector (por defecto 1536,
-  que es la dimensión nativa de text-embedding-3-small; con OpenRouter
-  se usa 1024 para calzar con las columnas vector(1024) del esquema).
+- OPENAI_EMBEDDING_DIMENSIONS: dimensiones del vector (por defecto 1024,
+  que calza con las columnas vector(1024) del esquema; con
+  text-embedding-3-small se solicita esa reducción al proveedor).
 """
 
 import asyncio
@@ -31,7 +31,7 @@ class OpenAIEmbeddingsAdapter:
         self._client = OpenAI(api_key=self._api_key, base_url=base_url) if base_url else OpenAI(api_key=self._api_key)
 
         dimension_env = os.getenv('OPENAI_EMBEDDING_DIMENSIONS')
-        self._dimensions = int(dimension_env) if dimension_env else 1536
+        self._dimensions = int(dimension_env) if dimension_env else 1024
 
     @property
     def dimension(self) -> int:

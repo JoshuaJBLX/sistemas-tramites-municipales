@@ -4,8 +4,10 @@ Ejecución (desde la carpeta backend/):
     uvicorn main:app --reload --port 8000
 """
 
+import asyncio
+import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI
@@ -13,6 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 # Carga variables de entorno desde el .env del proyecto (sube hasta la raíz).
 load_dotenv()
+
+logger = logging.getLogger('tramites.startup')
 
 from infrastructure.adapters.cache.RedisAdapter import RedisAdapter
 from infrastructure.container import Container, crear_container
@@ -23,6 +27,32 @@ from infrastructure.controllers.documento_controller import router as documento_
 from infrastructure.controllers.usuario_controller import router as usuario_router
 
 
+async def _indexar_documentos_pendientes(container: Container) -> None:
+    """Indexa en segundo plano los documentos que llegaron sin embedding/fragmentos.
+
+    Al recrear la base de datos o desplegar en un servicio nuevo los seeds
+    insertan los documentos, pero sus embeddings y fragmentos no vienen en el
+    respaldo: sin ellos el RAG no recupera contexto y el chatbot responde con
+    el fallback del catálogo. La tarea es idempotente y solo toca lo que falta.
+    """
+    try:
+        resultado = await container.indexar_documentos.ejecutar()
+    except Exception:  # noqa: BLE001 - la indexación no debe tumbar el arranque
+        logger.exception('No se pudieron indexar los documentos pendientes')
+        return
+
+    if resultado.documentos_indexados or resultado.documentos_fragmentados:
+        logger.info(
+            'Indexación automática: %s documentos indexados, %s fragmentados '
+            '(revisados %s).',
+            resultado.documentos_indexados,
+            resultado.documentos_fragmentados,
+            resultado.documentos_revisados,
+        )
+    for error in resultado.errores:
+        logger.warning('Indexación automática: %s', error)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Abre el pool de PostgreSQL al arrancar y libera recursos al apagar."""
@@ -30,8 +60,19 @@ async def lifespan(app: FastAPI):
     await container.connection.conectar()
     app.state.container = container
 
+    # AUTO_INDEXAR_DOCUMENTOS=0 permite desactivar la autoreparación (pruebas).
+    tarea_indexacion = None
+    if os.getenv('AUTO_INDEXAR_DOCUMENTOS', '1').lower() not in ('0', 'false', 'no'):
+        tarea_indexacion = asyncio.create_task(
+            _indexar_documentos_pendientes(container)
+        )
+
     yield
 
+    if tarea_indexacion is not None and not tarea_indexacion.done():
+        tarea_indexacion.cancel()
+        with suppress(asyncio.CancelledError):
+            await tarea_indexacion
     await container.connection.desconectar()
     if isinstance(container.cache, RedisAdapter):
         await container.cache.cerrar()

@@ -164,7 +164,7 @@ class ServicioOrientacion:
             # estructurados (verificados en la BD) en lugar de bloquear o
             # pedir aclaración: cubre los trámites sin documentos indexados.
             respuesta = await self._respuesta_desde_catalogo(
-                consulta_id, pregunta, clasificacion
+                consulta_id, pregunta, clasificacion, exigir_datos=True
             )
             if respuesta is not None:
                 return respuesta
@@ -202,6 +202,7 @@ class ServicioOrientacion:
         consulta_id: UUID,
         pregunta: str,
         clasificacion: ClasificacionIntencion | None,
+        exigir_datos: bool = False,
     ) -> Respuesta | None:
         """Responde desde el catálogo si la consulta nombra un trámite concreto.
 
@@ -210,12 +211,18 @@ class ServicioOrientacion:
         trámite por nombre en el catálogo y se responde con sus datos
         estructurados (requisitos, arancel, plazo y área), que provienen
         directamente de la base de datos y no del redactado del modelo.
+
+        ``exigir_datos`` se usa cuando ya hubo una respuesta del RAG: solo se
+        reemplaza si el catálogo aporta requisitos, arancel o plazo; una ficha
+        vacía (solo el área) no debe tapar una respuesta documental útil.
         """
         if self._catalogo is None:
             return None
 
         tramite = await self._catalogo.buscar_por_texto(pregunta)
         if tramite is None:
+            return None
+        if exigir_datos and not self._tiene_datos_utiles(tramite):
             return None
 
         ficha = self._ficha_catalogo(tramite)
@@ -257,11 +264,16 @@ class ServicioOrientacion:
         return respuesta
 
     @staticmethod
+    def _tiene_datos_utiles(tramite: TramiteProbable) -> bool:
+        """Indica si la ficha del catálogo aporta requisitos, arancel o plazo."""
+        return bool(tramite.requisitos) or tramite.costo > 0 or tramite.duracion_estimada_dias > 0
+
+    @staticmethod
     def _ficha_catalogo(tramite: TramiteProbable) -> str:
         """Texto de la ficha del catálogo usada como fuente y contexto."""
         partes = [
             CATALOGO_TRAMITE.format(nombre=tramite.nombre),
-            'Datos del catálogo. Ficha del trámite oficial.',
+            'Datos del catálogo.',
         ]
         if tramite.requisitos:
             partes.append(
@@ -276,6 +288,11 @@ class ServicioOrientacion:
             )
         if tramite.area_responsable:
             partes.append(f'Área responsable: {tramite.area_responsable}')
+        if not ServicioOrientacion._tiene_datos_utiles(tramite):
+            partes.append(
+                'El catálogo no tiene requisitos, arancel ni plazo registrados '
+                'para esta ficha; consulta la ficha oficial o a la oficina responsable'
+            )
         return '. '.join(partes) + '.'
 
     @staticmethod
