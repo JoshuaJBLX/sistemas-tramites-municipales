@@ -143,6 +143,16 @@ class ServicioOrientacion:
         if clasificacion is not None and clasificacion.sin_sentido:
             return self._respuesta_sin_sentido(consulta_id, clasificacion)
 
+        # Antes de clasificar como consulta ambigua, reconocer nombres exactos
+        # del catálogo. Un ciudadano puede escribir solo el título del trámite;
+        # en ese caso se entrega la misma ficha resumida que para una pregunta.
+        if self._catalogo is not None:
+            respuesta = await self._respuesta_desde_catalogo(
+                consulta_id, pregunta, clasificacion, exigir_datos=True
+            )
+            if respuesta is not None:
+                return respuesta
+
         # Si la pregunta es ambigua se pide aclaración en vez de inventar, pero
         # primero se consulta la base documental: si hay información que responde
         # la consulta (p. ej. horarios, teléfonos o catálogo de trámites) se
