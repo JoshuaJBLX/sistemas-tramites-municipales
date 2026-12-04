@@ -174,6 +174,12 @@ class ServicioSLM:
         }
         for nombre in APARTADOS_REQUERIDOS:
             cuerpo = cuerpos.get(nombre, '')
+            if nombre == 'PASOS' and pasos and (
+                not cuerpo or _SIN_DATO_PASO.search(cuerpo)
+            ):
+                # El modelo dice "no se especifican pasos" aunque sí los
+                # escribió arriba: no se contradice la respuesta.
+                cuerpo = 'Ver los pasos numerados arriba.'
             if nombre == 'OBSERVACIONES':
                 # El modelo tiende a repetir ahí el primer paso o el resumen.
                 cuerpo = self._sin_duplicado(
