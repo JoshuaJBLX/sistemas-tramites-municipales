@@ -203,23 +203,22 @@ class TramiteCatalogoAdapter(TramiteCatalogoPort):
             # nombre base. Para una frase exacta preferimos una ficha con datos
             # (requisitos, costo o plazo); consultas que nombran una variante
             # completa conservan prioridad por la frase más larga.
-            fila['_longitud_nombre'] = len(frase_nombre)
-            fila['_completitud_catalogo'] = (
+            completitud_fila = (
                 (1 if fila['requisitos'] else 0)
                 + (1 if float(fila['costo'] or 0.0) > 0 else 0)
                 + (1 if int(fila['duracion_estimada_dias'] or 0) > 0 else 0)
                 + (1 if fila['area_responsable'] else 0)
             )
-            exactos.append(fila)
+            exactos.append((fila, len(frase_nombre), completitud_fila))
         if exactos:
             exactos.sort(
-                key=lambda fila: (
-                    -fila['_completitud_catalogo'],
-                    -fila['_longitud_nombre'],
-                    fila['nombre'],
+                key=lambda candidato: (
+                    -candidato[2],
+                    -candidato[1],
+                    candidato[0]['nombre'],
                 )
             )
-            fila = exactos[0]
+            fila = exactos[0][0]
             return TramiteProbable(
                 id=fila['id'],
                 nombre=fila['nombre'],
