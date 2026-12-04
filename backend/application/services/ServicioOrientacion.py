@@ -146,7 +146,13 @@ class ServicioOrientacion:
         # Antes de clasificar como consulta ambigua, reconocer nombres exactos
         # del catálogo. Un ciudadano puede escribir solo el título del trámite;
         # en ese caso se entrega la misma ficha resumida que para una pregunta.
-        if self._catalogo is not None:
+        tokens_pregunta = self._terminos(pregunta)
+        tokens_intencion = self._terminos(
+            'requisitos costo cuanto precio arancel plazo dias demora pasos tramite '
+            'tramitar presentar necesito obtener donde area oficina estado expediente'
+        )
+        es_solo_nombre = not (tokens_pregunta & tokens_intencion)
+        if self._catalogo is not None and es_solo_nombre:
             respuesta = await self._respuesta_desde_catalogo(
                 consulta_id, pregunta, clasificacion, exigir_datos=True
             )
@@ -195,7 +201,7 @@ class ServicioOrientacion:
         # Si la consulta identifica un trámite del catálogo y pregunta por
         # requisitos, costo o plazo, usar primero esa ficha para dar una
         # respuesta breve y evitar mezclarla con documentos de trámites similares.
-        if estructura and self._catalogo is not None:
+        if estructura and self._catalogo is not None and documentos:
             respuesta = await self._respuesta_desde_catalogo(
                 consulta_id, pregunta, clasificacion, exigir_datos=True
             )
